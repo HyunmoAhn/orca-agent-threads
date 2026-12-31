@@ -452,8 +452,8 @@
     let activeNotice = null
     let noticeTimer = null
 
-    function rowKey(workspaceId, terminalId) {
-      return `${workspaceId}::${terminalId ?? ''}`
+    function baseRowKey(item) {
+      return `${item.workspaceId}::${item.terminalId ?? ''}::${item.agent ?? ''}::${item.title ?? ''}::${item.stateStartedAt ?? ''}`
     }
 
     function showRowNotice(key, message, { icon = '↑', tone = 'info' } = {}) {
@@ -542,10 +542,14 @@
         return
       }
 
+      const seenKeys = new Map()
       for (const item of rows) {
         const metaInfo = stateMeta(item)
         const row = document.createElement('div')
-        const itemKey = rowKey(item.workspaceId, item.terminalId)
+        const baseKey = baseRowKey(item)
+        const dupIdx = seenKeys.get(baseKey) ?? 0
+        seenKeys.set(baseKey, dupIdx + 1)
+        const itemKey = `${baseKey}#${dupIdx}`
         const classes = ['row']
         if (item.unread) classes.push('unread')
         if (isUnreadDone(item)) classes.push('unread-done')
@@ -627,7 +631,7 @@
     listEl.addEventListener('click', async (e) => {
       const row = e.target.closest('.row')
       if (!row) return
-      const key = row.dataset.key || rowKey(row.dataset.ws, row.dataset.term)
+      const key = row.dataset.key
       row.classList.add('flash')
       setTimeout(() => row.classList.remove('flash'), 280)
       try {
