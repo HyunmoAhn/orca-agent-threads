@@ -102,12 +102,22 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('threads.list', async () => loadThreads())
 
   orca.panels.handle('threads.open', async ({ workspaceId, terminalId }) => {
+    let focused = false
     if (terminalId) {
-      await orca.host.call('terminal.focus', { terminalId })
-    } else {
+      try {
+        const res = await orca.host.call('terminal.focus', { terminalId })
+        focused = Boolean(res?.focused)
+        if (!focused) {
+          orca.log(`terminal.focus returned focused=false for ${terminalId}; falling back to workspace.open`)
+        }
+      } catch (err) {
+        orca.log(`terminal.focus failed for ${terminalId}: ${String(err)}; falling back to workspace.open`)
+      }
+    }
+    if (!focused) {
       await orca.host.call('workspace.open', { workspaceId })
     }
-    return { ok: true }
+    return { ok: true, focused }
   })
 
   let refreshing = false
