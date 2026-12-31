@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Threads</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #1a1d21;
+      --bg-elev: #222529;
+      --bg-hover: #272a2f;
+      --border: #2c2f33;
+      --text: #d1d2d3;
+      --text-strong: #ffffff;
+      --text-muted: #9ca3af;
+      --accent: #1d9bd1;
+      --working: #2bac76;
+      --attention: #f43f5e;
+      --unread-done: #f97316;
+      --unread-done-bg: rgba(249, 115, 22, 0.09);
+      --unread-done-hover: rgba(249, 115, 22, 0.16);
+      --done: #6b7280;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      overflow-x: hidden;
+    }
+    body {
+      font: 12.5px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .header {
+      padding: 10px 10px 8px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+    .title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+    .title-row h1 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-strong);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      white-space: nowrap;
+    }
+    .count {
+      font-size: 10.5px;
+      font-weight: 600;
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .refresh-btn {
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 7px;
+      font-size: 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex: none;
+      white-space: nowrap;
+    }
+    .refresh-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-strong);
+    }
+    .refresh-icon {
+      font-size: 12px;
+      line-height: 1;
+    }
+    .search {
+      width: 100%;
+      min-width: 0;
+      background: var(--bg-elev);
+      color: var(--text-strong);
+      border: 1px solid #34383d;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+      outline: none;
+    }
+    .search::placeholder { color: #7b818a; }
+    .search:focus { border-color: var(--accent); }
+    .filters {
+      display: flex;
+      gap: 4px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 1px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .filters::-webkit-scrollbar { display: none; }
+    .pill {
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 3px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex: none;
+      transition: background 0.1s ease, color 0.1s ease;
+    }
+    .pill:hover { color: var(--text-strong); }
+    .pill.active {
+      background: rgba(29, 155, 209, 0.18);
+      color: #7dd3fc;
+      border-color: rgba(29, 155, 209, 0.45);
+    }
+    .list {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      min-width: 0;
+    }
+    .list::-webkit-scrollbar { width: 6px; }
+    .list::-webkit-scrollbar-thumb {
+      background: #31353b;
+      border-radius: 999px;
+    }
+    .row {
+      padding: 9px 10px;
+      border-bottom: 1px solid #23262a;
+      border-left: 3px solid transparent;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      transition: background 0.1s ease;
+    }
+    .row:hover { background: var(--bg-hover); }
+    .row.unread .row-title {
+      font-weight: 700;
+      color: var(--text-strong);
+    }
+    .row.unread-done {
+      border-left-color: var(--unread-done);
+      background: var(--unread-done-bg);
+    }
+    .row.unread-done:hover {
+      background: var(--unread-done-hover);
+    }
+    .row.needs-attention {
+      border-left-color: var(--attention);
+    }
+    .row-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex: none;
+    }
+    .dot.working { background: var(--working); }
+    .dot.blocked, .dot.waiting { background: var(--attention); }
+    .dot.unread-done { background: var(--unread-done); }
+    .dot.done { background: var(--done); }
+    .row-title {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 500;
+    }
+    .time {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      flex: none;
+      white-space: nowrap;
+    }
+    .row-meta {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-left: 13px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .channel {
+      color: #b4b7bc;
+      font-weight: 500;
+      min-width: 0;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tag {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0 5px;
+      font-size: 10px;
+      max-width: 120px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 0 1 auto;
+    }
+    .state-label {
+      font-weight: 500;
+      font-size: 10.5px;
+      white-space: nowrap;
+      flex: none;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0 5px;
+    }
+    .state-label.attention { color: #fda4af; }
+    .state-label.working { color: #68d391; }
+    .state-label.unread-done {
+      color: #fb923c;
+      background: rgba(249, 115, 22, 0.16);
+      border-color: rgba(249, 115, 22, 0.35);
+    }
+    .message-count { border-radius: 999px; }
+    .empty {
+      padding: 24px 12px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    /* Compact layout for narrow sidebar widths */
+    @media (max-width: 260px) {
+      .header { padding: 8px 8px 6px; gap: 6px; }
+      .refresh-label { display: none; }
+      .refresh-btn { padding: 3px 6px; }
+      .pill { padding: 2px 7px; font-size: 10.5px; }
+      .row { padding: 7px 8px; gap: 3px; }
+      .row-meta { padding-left: 13px; gap: 4px; }
+      .channel { max-width: 110px; }
+      .tag { max-width: 88px; font-size: 9.5px; padding: 0 4px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title-row">
+      <h1><span id="heading">Threads</span> <span id="count" class="count">0</span></h1>
+      <button id="refresh" class="refresh-btn" type="button"><span class="refresh-icon" aria-hidden="true">↻</span><span id="refresh-label" class="refresh-label">Refresh</span></button>
+    </div>
+    <input id="q" class="search" type="search" placeholder="Search threads (title, project, branch, agent)" />
+    <div class="filters" id="filters">
+      <button class="pill active" data-filter="active" type="button">Active</button>
+      <button class="pill" data-filter="all" type="button">All</button>
+      <button class="pill" data-filter="attention" type="button">Attention</button>
+      <button class="pill" data-filter="working" type="button">Working</button>
+      <button class="pill" data-filter="unread-done" type="button">Unread Done</button>
+      <button class="pill" data-filter="done" type="button">Done</button>
+    </div>
+  </div>
+  <div id="list" class="list">
+    <div id="loading" class="empty">Loading threads...</div>
+  </div>
+
+  <script>
+    const MESSAGES = {
+      en: {
+        heading: 'Threads',
+        refresh: 'Refresh',
+        searchPlaceholder: 'Search threads (title, project, branch, agent)',
+        filterActive: 'Active',
+        filterActiveTip: 'Needs attention, working, and unread done',
+        filterAll: 'All',
+        filterAttention: 'Attention',
+        filterWorking: 'Working',
+        filterUnreadDone: 'Unread Done',
+        filterDone: 'Done',
+        loading: 'Loading threads...',
+        emptyNoThreads: 'No agent threads found.',
+        emptyNoMatch: 'No threads match this filter.',
+        loadError: (msg) => `Failed to load threads: ${msg}`,
+        stateAttention: 'Needs attention',
+        stateUnreadDone: 'Unread done',
+        stateWorking: 'Working',
+        stateDone: 'Done',
+        messageCount: (n) => `${n} msgs`,
+        justNow: 'just now',
+        minAgo: (n) => `${n}m ago`,
+        hrAgo: (n) => `${n}h ago`,
+        dayAgo: (n) => `${n}d ago`,
+      },
+      ko: {
+        heading: 'Threads',
+        refresh: '새로고침',
+        searchPlaceholder: '스레드 검색 (제목, 프로젝트, 브랜치, 에이전트)',
+        filterActive: '활성',
+        filterActiveTip: '확인 필요, 진행 중, 미확인 완료',
+        filterAll: '전체',
+        filterAttention: '확인 필요',
+        filterWorking: '진행 중',
+        filterUnreadDone: '미확인 완료',
+        filterDone: '완료',
+        loading: '스레드를 불러오는 중...',
+        emptyNoThreads: '실행 중인 에이전트 스레드가 없습니다.',
+        emptyNoMatch: '조건에 맞는 스레드가 없습니다.',
+        loadError: (msg) => `목록을 불러오지 못했습니다: ${msg}`,
+        stateAttention: '확인 필요',
+        stateUnreadDone: '미확인 완료',
+        stateWorking: '진행 중',
+        stateDone: '완료',
+        messageCount: (n) => `${n}개`,
+        justNow: '방금',
+        minAgo: (n) => `${n}분 전`,
+        hrAgo: (n) => `${n}시간 전`,
+        dayAgo: (n) => `${n}일 전`,
+      },
+      ja: {
+        heading: 'Threads',
+        refresh: '更新',
+        searchPlaceholder: 'スレッド検索 (タイトル, プロジェクト, ブランチ, エージェント)',
+        filterActive: 'アクティブ',
+        filterActiveTip: '要確認・進行中・未確認の完了',
+        filterAll: 'すべて',
+        filterAttention: '要確認',
+        filterWorking: '進行中',
+        filterUnreadDone: '未確認の完了',
+        filterDone: '完了',
+        loading: 'スレッドを読み込み中...',
+        emptyNoThreads: '実行中のエージェントスレッドがありません。',
+        emptyNoMatch: '条件に一致するスレッドがありません。',
+        loadError: (msg) => `スレッドの読み込みに失敗しました: ${msg}`,
+        stateAttention: '要確認',
+        stateUnreadDone: '未確認の完了',
+        stateWorking: '進行中',
+        stateDone: '完了',
+        messageCount: (n) => `${n}件`,
+        justNow: 'たった今',
+        minAgo: (n) => `${n}分前`,
+        hrAgo: (n) => `${n}時間前`,
+        dayAgo: (n) => `${n}日前`,
+      },
+    }
+
+    function resolveLang() {
+      const raw = (window.orca?.locale || navigator.language || 'en').toLowerCase()
+      const base = raw.split('-')[0]
+      return MESSAGES[base] ? base : 'en'
+    }
+
+    const lang = resolveLang()
+    const t = MESSAGES[lang]
+    document.documentElement.lang = lang
+
+    let threads = []
+    let activeFilter = 'active'
+
+    const headingEl = document.getElementById('heading')
+    const listEl = document.getElementById('list')
+    const countEl = document.getElementById('count')
+    const qEl = document.getElementById('q')
+    const filtersEl = document.getElementById('filters')
+    const refreshBtn = document.getElementById('refresh')
+    const refreshLabelEl = document.getElementById('refresh-label')
+
+    headingEl.textContent = t.heading
+    refreshLabelEl.textContent = t.refresh
+    refreshBtn.title = t.refresh
+    qEl.placeholder = t.searchPlaceholder
+    document.getElementById('loading').textContent = t.loading
+
+    const filterLabelMap = {
+      active: t.filterActive,
+      all: t.filterAll,
+      attention: t.filterAttention,
+      working: t.filterWorking,
+      'unread-done': t.filterUnreadDone,
+      done: t.filterDone,
+    }
+    for (const el of filtersEl.querySelectorAll('.pill')) {
+      const key = el.dataset.filter
+      if (filterLabelMap[key]) el.textContent = filterLabelMap[key]
+      if (key === 'active') el.title = t.filterActiveTip
+    }
+
+    function isUnreadDone(item) {
+      return item.state === 'done' && Boolean(item.unread)
+    }
+
+    function isAttention(item) {
+      return item.state === 'blocked' || item.state === 'waiting'
+    }
+
+    function formatRelative(ms) {
+      if (!ms) return ''
+      const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000))
+      if (diffSec < 60) return t.justNow
+      const diffMin = Math.floor(diffSec / 60)
+      if (diffMin < 60) return t.minAgo(diffMin)
+      const diffHr = Math.floor(diffMin / 60)
+      if (diffHr < 24) return t.hrAgo(diffHr)
+      return t.dayAgo(Math.floor(diffHr / 24))
+    }
+
+    function stateMeta(item) {
+      if (isAttention(item)) return { label: t.stateAttention, cls: 'attention', dot: item.state }
+      if (isUnreadDone(item)) return { label: t.stateUnreadDone, cls: 'unread-done', dot: 'unread-done' }
+      if (item.state === 'working') return { label: t.stateWorking, cls: 'working', dot: 'working' }
+      return { label: t.stateDone, cls: 'done', dot: 'done' }
+    }
+
+    function matchesFilter(item) {
+      if (activeFilter === 'active') return isAttention(item) || item.state === 'working' || isUnreadDone(item)
+      if (activeFilter === 'attention') return isAttention(item)
+      if (activeFilter === 'working') return item.state === 'working'
+      if (activeFilter === 'unread-done') return isUnreadDone(item)
+      if (activeFilter === 'done') return item.state === 'done'
+      return true
+    }
+
+    function render() {
+      const q = qEl.value.trim().toLowerCase()
+      const rows = threads.filter((item) => {
+        if (!matchesFilter(item)) return false
+        if (!q) return true
+        return `${item.title} ${item.project} ${item.workspaceName} ${item.branch} ${item.agent}`.toLowerCase().includes(q)
+      })
+
+      countEl.textContent = String(rows.length)
+      listEl.replaceChildren()
+
+      if (rows.length === 0) {
+        const empty = document.createElement('div')
+        empty.className = 'empty'
+        empty.textContent = threads.length === 0 ? t.emptyNoThreads : t.emptyNoMatch
+        listEl.appendChild(empty)
+        return
+      }
+
+      for (const item of rows) {
+        const metaInfo = stateMeta(item)
+        const row = document.createElement('div')
+        const classes = ['row']
+        if (item.unread) classes.push('unread')
+        if (isUnreadDone(item)) classes.push('unread-done')
+        if (isAttention(item)) classes.push('needs-attention')
+        row.className = classes.join(' ')
+        row.dataset.ws = item.workspaceId
+        row.dataset.term = item.terminalId ?? ''
+
+        const top = document.createElement('div')
+        top.className = 'row-top'
+
+        const dot = document.createElement('span')
+        dot.className = `dot ${metaInfo.dot}`
+
+        const title = document.createElement('span')
+        title.className = 'row-title'
+        title.textContent = item.title
+        title.title = item.title
+
+        const time = document.createElement('span')
+        time.className = 'time'
+        time.textContent = formatRelative(item.stateStartedAt)
+
+        top.append(dot, title, time)
+
+        const meta = document.createElement('div')
+        meta.className = 'row-meta'
+
+        const channel = document.createElement('span')
+        channel.className = 'channel'
+        channel.textContent = `#${item.project || item.workspaceName}`
+        channel.title = item.project && item.project !== item.workspaceName
+          ? `${channel.textContent} · ${item.workspaceName}`
+          : channel.textContent
+        meta.appendChild(channel)
+
+        const stateEl = document.createElement('span')
+        stateEl.className = `state-label ${metaInfo.cls}`
+        stateEl.textContent = metaInfo.label
+        meta.appendChild(stateEl)
+
+        const agentTag = document.createElement('span')
+        agentTag.className = 'tag'
+        agentTag.textContent = item.agent
+        meta.appendChild(agentTag)
+
+        if (typeof item.messageCount === 'number' && item.messageCount > 0) {
+          const countTag = document.createElement('span')
+          countTag.className = 'tag message-count'
+          countTag.textContent = t.messageCount(item.messageCount)
+          meta.appendChild(countTag)
+        }
+
+        row.append(top, meta)
+        listEl.appendChild(row)
+      }
+    }
+
+    listEl.addEventListener('click', (e) => {
+      const row = e.target.closest('.row')
+      if (!row) return
+      orca.plugin.request('threads.open', {
+        workspaceId: row.dataset.ws,
+        terminalId: row.dataset.term || null,
+      }).catch((err) => console.error('threads.open failed', err))
+    })
+
+    filtersEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.pill')
+      if (!btn) return
+      activeFilter = btn.dataset.filter
+      for (const el of filtersEl.querySelectorAll('.pill')) {
+        el.classList.toggle('active', el === btn)
+      }
+      render()
+    })
+
+    qEl.addEventListener('input', render)
+
+    async function fetchThreads() {
+      try {
+        const res = await orca.plugin.request('threads.list')
+        threads = Array.isArray(res?.threads) ? res.threads : []
+        render()
+      } catch (err) {
+        listEl.replaceChildren()
+        const empty = document.createElement('div')
+        empty.className = 'empty'
+        empty.textContent = t.loadError(err?.message || err)
+        listEl.appendChild(empty)
+      }
+    }
+
+    refreshBtn.addEventListener('click', fetchThreads)
+
+    orca.plugin.on('threads.updated', (payload) => {
+      threads = Array.isArray(payload?.threads) ? payload.threads : []
+      render()
+    })
+
+    fetchThreads()
+    setInterval(render, 30000)
+  </script>
+</body>
+</html>

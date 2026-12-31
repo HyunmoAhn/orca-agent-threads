@@ -1,0 +1,67 @@
+{
+  "manifestVersion": 2,
+  "id": "agent-threads",
+  "name": "Agent Threads",
+  "version": "0.1.0",
+  "description": "Triage all live Orca agent sessions in a clean thread feed sidebar and jump straight into any session.",
+  "author": {
+    "name": "Hyunmo Ahn",
+    "url": "https://github.com/HyunmoAhn"
+  },
+  "repository": "https://github.com/HyunmoAhn/orca-agent-threads",
+  "homepage": "https://github.com/HyunmoAhn/orca-agent-threads",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Agent Threads sidebar plugin banner showing prioritized coding agent sessions with status indicators"
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshot.png",
+      "alt": "Agent Threads sidebar panel showing active sessions with Needs attention, Unread done, and Working statuses"
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.291"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "threads",
+        "title": "Threads",
+        "icon": "layers",
+        "entry": "src/panel.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ],
+    "commands": [
+      {
+        "id": "threads.open",
+        "title": "Open Threads",
+        "when": "global"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "threads.open",
+        "key": "Alt+Shift+T",
+        "when": "global"
+      }
+    ],
+    "events": [
+      { "on": "agent.status.changed" },
+      { "on": "workspace.changed" }
+    ]
+  },
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "agent:read" },
+    { "kind": "history:read" }
+  ]
+}
