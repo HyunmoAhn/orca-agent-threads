@@ -261,6 +261,33 @@
       color: var(--text-muted);
       font-size: 12px;
     }
+    .row.flash {
+      background: rgba(96, 165, 250, 0.16);
+      border-color: rgba(96, 165, 250, 0.35);
+    }
+    .toast {
+      position: fixed;
+      left: 8px;
+      right: 8px;
+      bottom: 8px;
+      z-index: 20;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(96, 165, 250, 0.38);
+      background: color-mix(in srgb, var(--surface) 92%, #1d4ed8 8%);
+      color: var(--text);
+      font-size: 11px;
+      line-height: 1.4;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+      opacity: 0;
+      transform: translateY(6px);
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .toast.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
 
     /* Compact layout for narrow sidebar widths */
     @media (max-width: 260px) {
@@ -294,6 +321,7 @@
   <div id="list" class="list">
     <div id="loading" class="empty">Loading threads...</div>
   </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
     const MESSAGES = {
@@ -321,6 +349,9 @@
         minAgo: (n) => `${n}m ago`,
         hrAgo: (n) => `${n}h ago`,
         dayAgo: (n) => `${n}d ago`,
+        toastWorkspaceOpened: 'Opened workspace — select this chat tab at the top.',
+        toastAlreadyInWorkspace: 'Already in this workspace — select this chat tab at the top.',
+        toastOpenError: 'Could not open this thread.',
       },
       ko: {
         heading: 'Threads',
@@ -346,6 +377,9 @@
         minAgo: (n) => `${n}분 전`,
         hrAgo: (n) => `${n}시간 전`,
         dayAgo: (n) => `${n}일 전`,
+        toastWorkspaceOpened: '워크스페이스를 열었습니다. 상단 탭에서 이 채팅을 선택하세요.',
+        toastAlreadyInWorkspace: '이미 현재 워크스페이스입니다. 상단 탭에서 이 채팅을 선택하세요.',
+        toastOpenError: '스레드를 열지 못했습니다.',
       },
       ja: {
         heading: 'Threads',
@@ -371,6 +405,9 @@
         minAgo: (n) => `${n}分前`,
         hrAgo: (n) => `${n}時間前`,
         dayAgo: (n) => `${n}日前`,
+        toastWorkspaceOpened: 'ワークスペースを開きました。上部のタブからこのチャットを選択してください。',
+        toastAlreadyInWorkspace: 'すでにこのワークスペースにいます。上部のタブからこのチャットを選択してください。',
+        toastOpenError: 'スレッドを開けませんでした。',
       },
     }
 
@@ -394,6 +431,19 @@
     const filtersEl = document.getElementById('filters')
     const refreshBtn = document.getElementById('refresh')
     const refreshLabelEl = document.getElementById('refresh-label')
+    const toastEl = document.getElementById('toast')
+    let toastTimer = null
+
+    function showToast(message) {
+      if (!toastEl || !message) return
+      toastEl.textContent = message
+      toastEl.classList.add('visible')
+      if (toastTimer) clearTimeout(toastTimer)
+      toastTimer = setTimeout(() => {
+        toastEl.classList.remove('visible')
+        toastTimer = null
+      }, 3200)
+    }
 
     headingEl.textContent = t.heading
     refreshLabelEl.textContent = t.refresh
@@ -530,13 +580,25 @@
       }
     }
 
-    listEl.addEventListener('click', (e) => {
+    listEl.addEventListener('click', async (e) => {
       const row = e.target.closest('.row')
       if (!row) return
-      orca.plugin.request('threads.open', {
-        workspaceId: row.dataset.ws,
-        terminalId: row.dataset.term || null,
-      }).catch((err) => console.error('threads.open failed', err))
+      row.classList.add('flash')
+      setTimeout(() => row.classList.remove('flash'), 320)
+      try {
+        const res = await orca.plugin.request('threads.open', {
+          workspaceId: row.dataset.ws,
+          terminalId: row.dataset.term || null,
+        })
+        if (res?.outcome === 'workspace_opened') {
+          showToast(t.toastWorkspaceOpened)
+        } else if (res?.outcome === 'already_in_workspace') {
+          showToast(t.toastAlreadyInWorkspace)
+        }
+      } catch (err) {
+        console.error('threads.open failed', err)
+        showToast(t.toastOpenError)
+      }
     })
 
     filtersEl.addEventListener('click', (e) => {

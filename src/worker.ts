@@ -102,6 +102,14 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('threads.list', async () => loadThreads())
 
   orca.panels.handle('threads.open', async ({ workspaceId, terminalId }) => {
+    let currentWorkspaceId: string | null = null
+    try {
+      const ctx = await orca.host.call('workspace.readContext')
+      currentWorkspaceId = ctx?.workspaceId ?? null
+    } catch {
+      // Ignore context read failures; workspace.open fallback still works.
+    }
+
     let focused = false
     if (terminalId) {
       try {
@@ -114,10 +122,17 @@ export default function activate(orca: OrcaWorkerApi): void {
         orca.log(`terminal.focus failed for ${terminalId}: ${String(err)}; falling back to workspace.open`)
       }
     }
-    if (!focused) {
-      await orca.host.call('workspace.open', { workspaceId })
+
+    if (focused) {
+      return { ok: true, outcome: 'focused' }
     }
-    return { ok: true, focused }
+
+    if (currentWorkspaceId && currentWorkspaceId === workspaceId) {
+      return { ok: true, outcome: 'already_in_workspace' }
+    }
+
+    await orca.host.call('workspace.open', { workspaceId })
+    return { ok: true, outcome: 'workspace_opened' }
   })
 
   let refreshing = false
