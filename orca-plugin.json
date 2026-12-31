@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-threads",
   "name": "Agent Threads",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Triage all live Orca agent sessions in a clean thread feed sidebar and jump straight into any session.",
   "author": {
     "name": "Hyunmo Ahn",

@@ -262,31 +262,49 @@
       font-size: 12px;
     }
     .row.flash {
-      background: rgba(96, 165, 250, 0.16);
-      border-color: rgba(96, 165, 250, 0.35);
+      background: rgba(29, 155, 209, 0.2);
     }
-    .toast {
-      position: fixed;
-      left: 8px;
-      right: 8px;
-      bottom: 8px;
-      z-index: 20;
-      padding: 8px 10px;
-      border-radius: 8px;
-      border: 1px solid rgba(96, 165, 250, 0.38);
-      background: color-mix(in srgb, var(--surface) 92%, #1d4ed8 8%);
-      color: var(--text);
+    .row.has-notice {
+      background: rgba(29, 155, 209, 0.11);
+      box-shadow: inset 2.5px 0 0 #38bdf8;
+    }
+    .row-notice {
+      margin: 4px 0 0 15px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #1c3446;
+      border: 1px solid rgba(56, 189, 248, 0.65);
+      color: #e0f2fe;
       font-size: 11px;
+      font-weight: 500;
       line-height: 1.4;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
-      opacity: 0;
-      transform: translateY(6px);
-      pointer-events: none;
-      transition: opacity 0.16s ease, transform 0.16s ease;
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      animation: noticeIn 0.14s ease-out;
     }
-    .toast.visible {
-      opacity: 1;
-      transform: translateY(0);
+    .row-notice.error {
+      background: #3d1d26;
+      border-color: rgba(244, 63, 94, 0.65);
+      color: #ffe4e6;
+    }
+    .row-notice-icon {
+      flex: none;
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: #38bdf8;
+    }
+    .row-notice.error .row-notice-icon {
+      color: #fb7185;
+    }
+    .row-notice-text {
+      min-width: 0;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    @keyframes noticeIn {
+      from { opacity: 0; transform: translateY(-2px); }
+      to { opacity: 1; transform: translateY(0); }
     }
 
     /* Compact layout for narrow sidebar widths */
@@ -297,6 +315,7 @@
       .pill { padding: 2px 7px; font-size: 10.5px; }
       .row { padding: 7px 8px; gap: 3px; }
       .row-meta { padding-left: 13px; gap: 4px; }
+      .row-notice { margin-left: 13px; padding: 5px 7px; font-size: 10.5px; }
       .channel { max-width: 110px; }
       .tag { max-width: 88px; font-size: 9.5px; padding: 0 4px; }
     }
@@ -321,7 +340,6 @@
   <div id="list" class="list">
     <div id="loading" class="empty">Loading threads...</div>
   </div>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
     const MESSAGES = {
@@ -431,18 +449,23 @@
     const filtersEl = document.getElementById('filters')
     const refreshBtn = document.getElementById('refresh')
     const refreshLabelEl = document.getElementById('refresh-label')
-    const toastEl = document.getElementById('toast')
-    let toastTimer = null
+    let activeNotice = null
+    let noticeTimer = null
 
-    function showToast(message) {
-      if (!toastEl || !message) return
-      toastEl.textContent = message
-      toastEl.classList.add('visible')
-      if (toastTimer) clearTimeout(toastTimer)
-      toastTimer = setTimeout(() => {
-        toastEl.classList.remove('visible')
-        toastTimer = null
-      }, 3200)
+    function rowKey(workspaceId, terminalId) {
+      return `${workspaceId}::${terminalId ?? ''}`
+    }
+
+    function showRowNotice(key, message, { icon = '↑', tone = 'info' } = {}) {
+      if (!key || !message) return
+      activeNotice = { key, message, icon, tone }
+      if (noticeTimer) clearTimeout(noticeTimer)
+      noticeTimer = setTimeout(() => {
+        activeNotice = null
+        noticeTimer = null
+        render()
+      }, 4500)
+      render()
     }
 
     headingEl.textContent = t.heading
@@ -522,13 +545,16 @@
       for (const item of rows) {
         const metaInfo = stateMeta(item)
         const row = document.createElement('div')
+        const itemKey = rowKey(item.workspaceId, item.terminalId)
         const classes = ['row']
         if (item.unread) classes.push('unread')
         if (isUnreadDone(item)) classes.push('unread-done')
         if (isAttention(item)) classes.push('needs-attention')
+        if (activeNotice && activeNotice.key === itemKey) classes.push('has-notice')
         row.className = classes.join(' ')
         row.dataset.ws = item.workspaceId
         row.dataset.term = item.terminalId ?? ''
+        row.dataset.key = itemKey
 
         const top = document.createElement('div')
         top.className = 'row-top'
@@ -576,6 +602,24 @@
         }
 
         row.append(top, meta)
+        if (activeNotice && activeNotice.key === itemKey) {
+          const notice = document.createElement('div')
+          notice.className = activeNotice.tone === 'error' ? 'row-notice error' : 'row-notice'
+          notice.setAttribute('role', 'status')
+          notice.setAttribute('aria-live', 'polite')
+
+          const iconEl = document.createElement('span')
+          iconEl.className = 'row-notice-icon'
+          iconEl.setAttribute('aria-hidden', 'true')
+          iconEl.textContent = activeNotice.icon
+
+          const textEl = document.createElement('span')
+          textEl.className = 'row-notice-text'
+          textEl.textContent = activeNotice.message
+
+          notice.append(iconEl, textEl)
+          row.appendChild(notice)
+        }
         listEl.appendChild(row)
       }
     }
@@ -583,21 +627,29 @@
     listEl.addEventListener('click', async (e) => {
       const row = e.target.closest('.row')
       if (!row) return
+      const key = row.dataset.key || rowKey(row.dataset.ws, row.dataset.term)
       row.classList.add('flash')
-      setTimeout(() => row.classList.remove('flash'), 320)
+      setTimeout(() => row.classList.remove('flash'), 280)
       try {
         const res = await orca.plugin.request('threads.open', {
           workspaceId: row.dataset.ws,
           terminalId: row.dataset.term || null,
         })
         if (res?.outcome === 'workspace_opened') {
-          showToast(t.toastWorkspaceOpened)
+          showRowNotice(key, t.toastWorkspaceOpened, { icon: '↗', tone: 'info' })
         } else if (res?.outcome === 'already_in_workspace') {
-          showToast(t.toastAlreadyInWorkspace)
+          showRowNotice(key, t.toastAlreadyInWorkspace, { icon: '↑', tone: 'info' })
+        } else if (activeNotice) {
+          activeNotice = null
+          if (noticeTimer) {
+            clearTimeout(noticeTimer)
+            noticeTimer = null
+          }
+          render()
         }
       } catch (err) {
         console.error('threads.open failed', err)
-        showToast(t.toastOpenError)
+        showRowNotice(key, t.toastOpenError, { icon: '!', tone: 'error' })
       }
     })
 
